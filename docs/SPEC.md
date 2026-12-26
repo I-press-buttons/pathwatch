@@ -21,7 +21,7 @@ Project name: `pathwatch`.
 
 - Multi-user accounts, SSO, or hosted/SaaS operation.
 - Monitoring dozens or hundreds of targets. Design for a handful (roughly 3 to 10).
-- Multiple vantage points / distributed agents reporting to a central server.
+- Probing from several places (distributed agents). Other computers may report the problems they had themselves, see [Devices](#devices).
 - A native desktop GUI.
 - Packet capture or deep packet inspection.
 - Editing secrets, notification channels, maintenance windows or server settings (listen, TLS, storage) from the UI. Targets, probe settings, alert thresholds and DNS probes are editable, see [Settings edited in the UI](#settings-edited-in-the-ui).
@@ -239,6 +239,11 @@ alerts(id, target_id, rule, state, started_at, ended_at, peak_value, baseline, d
 -- persistent outbox: survives restarts, retried with backoff until delivered or expired
 outbox(id, alert_id, channel, payload, created_at, attempts, next_attempt_at, delivered_at, last_error)
 silences(id, target_id NULL, rule NULL, starts_at, ends_at, reason, created_by)
+
+-- computers that report their own problems; entries are keyed by when they began
+devices(id, name UNIQUE, key_hash, app, created_at, last_report)
+device_problems(device_id, started_at, ended_at, kind, status, layer, headline, PRIMARY KEY(device_id, started_at)) WITHOUT ROWID
+device_gaps(device_id, started_at, ended_at, reason, PRIMARY KEY(device_id, started_at)) WITHOUT ROWID
 ```
 
 **Storage budget.** With one row per round, 10 targets at a 2-second interval produce ~430k ICMP rows/day, roughly 100 to 200 MB per week of raw data. One row per hop sample would be about 15× more rows and several GB per week. Use `PRAGMA auto_vacuum = INCREMENTAL` and run incremental vacuum after retention deletes.
@@ -347,6 +352,16 @@ Opt-in (`public_ip.enabled`, off by default because it contacts a service that i
 - A different address is recorded only when the next check, 30 seconds later, agrees (a CGNAT pool answering from several addresses, or one odd reply, is not a change). The change closes the old event and opens the new one; `public_ip_change` alerts on it.
 - A network that redirects all DNS to its own resolver gets an empty answer for `myip.opendns.com`; the error says so and suggests an http(s) source.
 - UI: a Public IP card leads the Overview status strip (address, network from the hop enricher, IPv6 address, "Changed 12m ago · was …" for a day after a change, "Turn on" while off), with a history dialog (current addresses, changes of the last 90 days, Check now).
+
+### Devices
+
+pathwatch cannot see a laptop's Wi-Fi, and a laptop cannot tell whether the rest of the network was fine. A device (today the EndPlot app on a Mac) therefore reports the problems it had, and the Overview lists them, each with what pathwatch measured at the time: only the device saw it (probably the device or its Wi-Fi), pathwatch saw trouble too (probably the router or the ISP), part of the targets did, or there is nothing to compare with.
+
+- The device pushes; pathwatch never contacts it. A laptop sleeps and leaves the network, and catches up when it is back.
+- Each device has its own key, shown once and stored as a SHA-256 hash. It can submit reports for that device and nothing else, so losing it exposes no data and no settings.
+- The comparison is worked out when asked for, from the measurements, and kept in memory once a problem is over.
+- Reported problems follow the 1-minute retention. They never raise alerts: the device alerts its user itself.
+- The payload and the exact comparison rules are in [API.md](API.md#devices).
 
 ### DNS answer checks
 

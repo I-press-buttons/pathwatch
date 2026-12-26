@@ -25,7 +25,7 @@ func TestOverviewLayoutProfile(t *testing.T) {
 	var got profileJSON
 	f.getJSON("/api/profile", &got)
 	l := got.Overview
-	if l == nil || len(l.Sections) != 4 || l.Sections[0].ID != "dns" || l.Sections[1].ID != "targets" || !l.Sections[1].Hidden ||
+	if l == nil || len(l.Sections) != 5 || l.Sections[0].ID != "dns" || l.Sections[1].ID != "targets" || !l.Sections[1].Hidden ||
 		l.Sections[2].ID != "network" || l.Sections[3].ID != "status" {
 		t.Fatalf("sections: %+v", l)
 	}

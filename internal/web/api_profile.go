@@ -19,7 +19,7 @@ const (
 )
 
 // overviewSections are the movable sections of the overview page, in their default order.
-var overviewSections = []string{"network", "status", "targets", "dns"}
+var overviewSections = []string{"network", "status", "targets", "devices", "dns"}
 
 // dnsGroupModes are the ways the overview groups DNS probe cards.
 var dnsGroupModes = map[string]bool{"none": true, "server": true, "query": true}

@@ -1,6 +1,6 @@
 # pathwatch HTTP API (internal, used by the embedded UI)
 
-All endpoints except `/healthz` require Basic auth when auth is enabled.
+All endpoints except `/healthz` and [device reports](#devices) require Basic auth when auth is enabled.
 Responses to failed requests: `421` when auth is off and the `Host` header is not a loopback name or IP
 or the `public_url` host (DNS-rebinding protection); `429` with `Retry-After` when a client address has
 sent too many wrong credentials (nothing is evaluated until the delay has passed).
@@ -425,6 +425,55 @@ One entry per query, grouped by server. `name` is the DNS server's name; `label`
 when the server has several (it is the name used in alerts).
 `samples` and `failures` count the queries sent and the ones that failed over the whole range.
 
+## Devices
+
+Other computers that report the network problems they have, such as a Mac running EndPlot.
+
+`GET /api/devices`
+```json
+{"devices": [
+  {"id": 1, "name": "MacBook", "app": "EndPlot 1.0", "created_at": 1759400000000,
+   "last_report": 1759500000000,       // null before the first report
+   "heard": true,                      // a report came in the last 10 minutes
+   "problems": [                       // the newest 20 of the last 7 days, newest first
+     {"started_at": 1759499000000, "ended_at": null, "kind": "outage", "status": "fault",
+      "layer": "wifi", "headline": "Wi-Fi signal weak (-78 dBm)",
+      "seen": "device",                // both | some | device | unknown
+      "note": "Only MacBook saw this: probably its Wi-Fi.",
+      "target_id": null}],             // the target that had trouble, when seen is "some" and it was one
+   "gaps": [{"started_at": 1759480000000, "ended_at": 1759490000000, "reason": "asleep"}]}]}
+```
+`seen` compares the problem with pathwatch's own measurements, from 4 minutes before it began to its
+end (6 hours at most): `both` when there was a local outage, when two or more targets and at least
+half of the measured ones had trouble, or when a DNS problem met failing DNS probes; `some` when
+fewer targets or only DNS probes had trouble; `device` when nothing else did, or the problem was the
+computer itself; `unknown` when pathwatch has data for less than half of that time. A target had
+trouble when a reachability alert overlaps, or when its loss was over `status.degraded_loss_pct` for
+enough of the minutes.
+
+`POST /api/devices` `{"name": "MacBook"}` → `201 {"id": 1, "name": "MacBook", "key": "pwd_…"}`. The key
+is not stored and cannot be shown again. `409` for a name in use, `400` past 20 devices.
+
+`DELETE /api/devices/{id}` → `204`; its key stops working and its problems are gone.
+
+`POST /api/devices/report` is what a device calls, with `Authorization: Bearer <key>` instead of the
+login (the key works for nothing else). At most 1 MiB.
+```json
+{"v": 1, "app": "EndPlot 1.0",
+ "problems": [{"started_at": 1759499000000, "ended_at": null, "kind": "outage", "status": "fault",
+               "layer": "wifi", "headline": "Wi-Fi signal weak (-78 dBm)"}],
+ "gaps": [{"started_at": 1759480000000, "ended_at": 1759490000000, "reason": "asleep"}]}
+```
+- `kind`: `outage` | `brief`. `status`: `fault` | `suspect` | `null`. `layer`: `system` | `wifi` |
+  `gateway` | `internet` | `dns` | `http` | `null`.
+- A `null` may also be left out. Lists are oldest first. Every report lists whatever is still going on (`ended_at: null`); an open
+  entry it leaves out is taken to have ended by the previous report.
+- An entry is identified by its `started_at`, so sending it again updates it.
+- Entries that cannot be used (no or future times, unknown kind) and those before the newest 2000 of a
+  list are skipped and counted: `200 {"device": "MacBook", "skipped": 0}`.
+- `401` for an unknown key, `429` with `Retry-After` after repeated wrong keys (counted apart from
+  wrong logins).
+
 ## Profile (per-user preferences)
 
 `GET /api/profile`
@@ -439,7 +488,7 @@ when the server has several (it is the name used in alerts).
 ```
 Preferences stored on the server for the signed-in Basic auth user (`"default"` when auth is off),
 so they follow the account, not the browser. `overview` is the Overview page layout, or `null` for
-the default (sections `network`, `status`, `targets`, `dns` in that order, DNS grouped by server).
+the default (sections `network`, `status`, `targets`, `devices`, `dns` in that order, DNS grouped by server).
 
 `PUT /api/profile/overview` with a layout as above saves it and answers like `GET`. Unknown fields,
 unknown or repeated section ids and unknown groupings answer `400`; sections left out are appended

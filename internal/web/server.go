@@ -65,6 +65,9 @@ type Server struct {
 	limiter *authLimiter
 	tests   *channelTests
 
+	keyLimiter *authLimiter // wrong device keys, apart from wrong logins
+	compared   compareStore
+
 	digest     *digester
 	digestMu   sync.Mutex
 	digestSent time.Time // last manual digest send
@@ -81,7 +84,7 @@ func New(d Deps) *Server {
 	if d.Hub == nil {
 		d.Hub = NewHub()
 	}
-	s := &Server{d: d, log: d.Logger, hub: d.Hub, mux: http.NewServeMux(), now: d.Now, started: d.Now(), limiter: newAuthLimiter(), tests: newChannelTests()}
+	s := &Server{d: d, log: d.Logger, hub: d.Hub, mux: http.NewServeMux(), now: d.Now, started: d.Now(), limiter: newAuthLimiter(), keyLimiter: newAuthLimiter(), tests: newChannelTests()}
 	s.userSum = sha256.Sum256([]byte(d.Auth.User))
 	s.passSum = sha256.Sum256([]byte(d.Auth.Password))
 	s.hub.alertJSON = s.alertByID
@@ -157,6 +160,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/silences", s.handleSilences)
 	m.HandleFunc("POST /api/silences", s.handleCreateSilence)
 	m.HandleFunc("DELETE /api/silences/{id}", s.handleDeleteSilence)
+	m.HandleFunc("GET /api/devices", s.handleDevices)
+	m.HandleFunc("POST /api/devices", s.handleCreateDevice)
+	m.HandleFunc("DELETE /api/devices/{id}", s.handleDeleteDevice)
+	m.HandleFunc("POST "+deviceReportPath, s.handleDeviceReport) // checks a device key itself, not the login
 	m.HandleFunc("GET /api/stream", s.handleStream)
 	m.HandleFunc("GET /api/profile", s.handleProfile)
 	m.HandleFunc("PUT /api/profile/overview", s.handlePutOverviewLayout)
@@ -335,14 +342,14 @@ func (s *Server) originAllowed(r *http.Request) bool {
 	return false
 }
 
-// auth enforces HTTP Basic auth (constant-time comparison) on everything except /healthz. Clients
-// that keep sending wrong credentials are backed off per address (see authLimiter).
+// auth enforces HTTP Basic auth (constant-time comparison) on everything except /healthz and
+// device reports, which carry a device's own key (see deviceOf). Clients that keep sending wrong credentials are backed off per address (see authLimiter).
 func (s *Server) auth(next http.Handler) http.Handler {
 	if !s.d.Auth.Enabled {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || r.Method == http.MethodPost && r.URL.Path == deviceReportPath {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -429,7 +436,11 @@ func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any, strict bool) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return decodeUpTo(w, r, v, strict, 64<<10)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, strict bool, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	if strict {
 		dec.DisallowUnknownFields()

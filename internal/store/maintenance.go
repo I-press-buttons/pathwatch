@@ -83,6 +83,11 @@ func (s *Store) Retain(ctx context.Context) error {
 		if _, err := s.deleteWhere(ctx, `DELETE FROM gaps WHERE ended_at < ?`, us(c)); err != nil {
 			return err
 		}
+		for _, t := range []string{"device_problems", "device_gaps"} {
+			if _, err := s.deleteWhere(ctx, `DELETE FROM `+t+` WHERE ended_at < ?`, us(c)); err != nil {
+				return err
+			}
+		}
 	}
 	var total int64
 	for _, j := range s.retainJobs(now) {

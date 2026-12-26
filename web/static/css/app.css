@@ -309,6 +309,21 @@ table.hops .tagline { display: inline-block; margin-left: 6px; font-size: 11px; 
 table.hops .tagline.rl { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--surface)); }
 table.hops .tagline.start { color: var(--crit); border-color: color-mix(in srgb, var(--crit) 50%, var(--surface)); }
 
+/* ---------- devices (overview section) ---------- */
+.dev + .dev { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+.dev-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dev-head .grow { flex: 1; }
+.dev-head .pill { white-space: normal; overflow-wrap: anywhere; }
+.dev-none { margin: 4px 0; }
+.dev-list { list-style: none; margin: 8px 0; padding: 0; }
+.dev-problem { display: flex; gap: 12px; padding: 6px 0 6px 10px; border-left: 3px solid var(--border-strong); margin-bottom: 6px; }
+.dev-problem.open { border-left-color: var(--warn); }
+.dev-when { flex: 0 0 130px; font-variant-numeric: tabular-nums; }
+.dev-when .muted { display: block; font-size: 12.5px; }
+.dev-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dev-note { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+.dev-key { width: 100%; font-family: var(--mono); font-size: 12.5px; resize: vertical; }
+
 /* ---------- diagnosis (target page banner, overview card line) ---------- */
 .diag { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--info); border-radius: var(--radius); background: var(--surface); }
 .diag.ok { border-left-color: var(--ok); }
@@ -553,3 +568,4 @@ dialog .actions.sticky { position: sticky; bottom: 0; background: var(--surface)
 }
 pre.digest-preview { white-space: pre-wrap; font-family: var(--mono, ui-monospace, monospace); font-size: 12.5px; background: var(--bg-subtle, transparent); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; margin: 8px 0 0; max-height: 360px; overflow: auto; }
 .query-row .query-check { margin: -2px 0 4px; }
+@media (max-width: 520px) { .dev-problem { flex-direction: column; gap: 2px; } .dev-when { flex-basis: auto; } .dev-when .muted { display: inline; margin-left: 8px; } }

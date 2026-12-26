@@ -1,4 +1,4 @@
-// Overview: network verdict, one card per target, status strip, DNS probes, add/edit target.
+// Overview: network verdict, one card per target, status strip, devices, DNS probes, add/edit target.
 // The page is made of sections the user can reorder and hide: the pencil at the top right turns on
 // edit mode, where sections, target cards and DNS groups/cards are dragged into place; pressing it
 // again saves the layout to the user's profile on the server (GET/PUT /api/profile).
@@ -11,6 +11,7 @@ import { openTargetEditor } from './target-editor.js';
 import { sortable, applyOrder } from '../sortable.js';
 import { publicIPCard } from './publicip.js';
 import { systemCard } from './system.js';
+import { devicesPanel } from './devices.js';
 
 const RANGES = ['1h', '6h', '24h'];
 const RANGE_MS = { '1h': 3600e3, '6h': 6 * 3600e3, '24h': 86400e3 };
@@ -19,7 +20,7 @@ const SPARK_BUCKETS = 60;   // the sparkline overview is bucketed server side in
 const SEG_STATE = { ok: 'fine', warn: 'problem', crit: 'failing', unknown: 'not measured' };
 const SOON_MS = 300;        // SSE-triggered loads within this window collapse into one
 
-const SECTIONS = { network: 'Network verdict', status: 'Status summary', targets: 'Targets', dns: 'DNS probes' };
+const SECTIONS = { network: 'Network verdict', status: 'Status summary', targets: 'Targets', devices: 'Devices', dns: 'DNS probes' };
 function defaultLayout() {
   return { sections: Object.keys(SECTIONS).map((id) => ({ id, hidden: false })), target_order: [], dns: { group_by: 'server' } };
 }
@@ -72,10 +73,11 @@ export function mount(root, ctx) {
     layout: () => layout.dns, editing: () => editing,
     onLayoutChange: (patch) => { Object.assign(layout.dns, patch); },
   });
+  const devices = devicesPanel();
   const wrap = h('div', { class: 'overview' });
   const sectionsEl = h('div', { class: 'ov-sections' });
   const secEls = {};
-  const content = { network: [netEl], status: [stripEl], targets: [msgEl, gridEl], dns: [dns.el] };
+  const content = { network: [netEl], status: [stripEl], targets: [msgEl, gridEl], devices: [devices.el], dns: [dns.el] };
   for (const id of Object.keys(SECTIONS)) {
     const hideBtn = h('button', { type: 'button', class: 'btn sm', onclick: () => toggleHidden(id) });
     secEls[id] = { hideBtn, el: h('div', { class: 'ov-section', dataset: { key: id } },
@@ -309,12 +311,14 @@ export function mount(root, ctx) {
   loadProfile();
   load();
   dns.load();
+  devices.load();
   timer = setInterval(() => { load(); }, TARGETS_MS);
   const dnsTimer = setInterval(() => { if (editing || shown('dns')) dns.load(); }, 15000);
+  const devTimer = setInterval(() => { if (shown('devices')) devices.load(); }, 30000);
 
   return {
     destroy() {
-      destroyed = true; clearInterval(timer); clearInterval(dnsTimer); clearTimeout(soon); if (ctl) ctl.abort();
+      destroyed = true; clearInterval(timer); clearInterval(dnsTimer); clearInterval(devTimer); devices.destroy(); clearTimeout(soon); if (ctl) ctl.abort();
       offs.forEach((f) => f()); detach.forEach((f) => f()); document.removeEventListener('keydown', onKey);
     },
   };

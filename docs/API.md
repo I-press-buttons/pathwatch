@@ -466,7 +466,7 @@ login (the key works for nothing else). At most 1 MiB.
 ```
 - `kind`: `outage` | `brief`. `status`: `fault` | `suspect` | `null`. `layer`: `system` | `wifi` |
   `gateway` | `internet` | `dns` | `http` | `null`.
-- Lists are oldest first. Every report lists whatever is still going on (`ended_at: null`); an open
+- A `null` may also be left out. Lists are oldest first. Every report lists whatever is still going on (`ended_at: null`); an open
   entry it leaves out is taken to have ended by the previous report.
 - An entry is identified by its `started_at`, so sending it again updates it.
 - Entries that cannot be used (no or future times, unknown kind) and those before the newest 2000 of a
